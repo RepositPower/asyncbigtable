@@ -30,7 +30,7 @@ import java.nio.charset.Charset;
 
 import org.apache.hadoop.hbase.filter.ByteArrayComparable;
 
-import com.google.common.base.Charsets;
+import java.nio.charset.StandardCharsets;
 
 /**
  * A regular expression comparator used in comparison filters such as RowFilter,
@@ -68,7 +68,7 @@ public final class RegexStringComparator extends FilterComparator {
    * @param expr The regular expression with which to filter.
    */
   public RegexStringComparator(String expr) {
-    this(expr, Charsets.UTF_8);
+    this(expr, StandardCharsets.UTF_8);
   }
 
   /**

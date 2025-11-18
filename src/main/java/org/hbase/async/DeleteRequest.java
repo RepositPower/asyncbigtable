@@ -66,6 +66,7 @@ public final class DeleteRequest extends BatchableRpc
    * @param key The key of the row to edit in that table.
    * @throws IllegalArgumentException if any argument is malformed.
    */
+  @SuppressWarnings("deprecation")
   public DeleteRequest(final byte[] table, final byte[] key) {
     this(table, key, null, null, KeyValue.TIMESTAMP_NOW, RowLock.NO_LOCK);
   }
@@ -78,6 +79,7 @@ public final class DeleteRequest extends BatchableRpc
    * @param timestamp The timestamp to set on this edit.
    * @throws IllegalArgumentException if any argument is malformed.
    */
+  @SuppressWarnings("deprecation")
   public DeleteRequest(final byte[] table, final byte[] key,
                        final long timestamp) {
     this(table, key, null, null, timestamp, RowLock.NO_LOCK);
@@ -91,6 +93,7 @@ public final class DeleteRequest extends BatchableRpc
    * @param family The column family to edit in that table.
    * @throws IllegalArgumentException if any argument is malformed.
    */
+  @SuppressWarnings("deprecation")
   public DeleteRequest(final byte[] table,
                        final byte[] key,
                        final byte[] family) {
@@ -106,6 +109,7 @@ public final class DeleteRequest extends BatchableRpc
    * @param timestamp The timestamp to set on this edit.
    * @throws IllegalArgumentException if any argument is malformed.
    */
+  @SuppressWarnings("deprecation")
   public DeleteRequest(final byte[] table,
                        final byte[] key,
                        final byte[] family,
@@ -123,6 +127,7 @@ public final class DeleteRequest extends BatchableRpc
    * Can be {@code null} since version 1.1.
    * @throws IllegalArgumentException if any argument is malformed.
    */
+  @SuppressWarnings("deprecation")
   public DeleteRequest(final byte[] table,
                        final byte[] key,
                        final byte[] family,
@@ -143,6 +148,7 @@ public final class DeleteRequest extends BatchableRpc
    * @param timestamp The timestamp to set on this edit.
    * @throws IllegalArgumentException if any argument is malformed.
    */
+  @SuppressWarnings("deprecation")
   public DeleteRequest(final byte[] table,
                        final byte[] key,
                        final byte[] family,
@@ -162,6 +168,7 @@ public final class DeleteRequest extends BatchableRpc
    * @param qualifiers The column qualifiers to delete in that family.
    * @throws IllegalArgumentException if any argument is malformed.
    */
+  @SuppressWarnings("deprecation")
   public DeleteRequest(final byte[] table,
                        final byte[] key,
                        final byte[] family,
@@ -180,6 +187,7 @@ public final class DeleteRequest extends BatchableRpc
    * @param timestamp The timestamp to set on this edit.
    * @throws IllegalArgumentException if any argument is malformed.
    */
+  @SuppressWarnings("deprecation")
   public DeleteRequest(final byte[] table,
                        final byte[] key,
                        final byte[] family,
@@ -199,6 +207,7 @@ public final class DeleteRequest extends BatchableRpc
    * @deprecated
    * @throws IllegalArgumentException if any argument is malformed.
    */
+  @SuppressWarnings("deprecation")
   public DeleteRequest(final byte[] table,
                        final byte[] key,
                        final byte[] family,
@@ -221,6 +230,7 @@ public final class DeleteRequest extends BatchableRpc
    * @deprecated
    * @throws IllegalArgumentException if any argument is malformed.
    */
+  @SuppressWarnings("deprecation")
   public DeleteRequest(final byte[] table,
                        final byte[] key,
                        final byte[] family,
@@ -244,6 +254,7 @@ public final class DeleteRequest extends BatchableRpc
    * @deprecated
    * @throws IllegalArgumentException if any argument is malformed.
    */
+  @SuppressWarnings("deprecation")
   public DeleteRequest(final byte[] table,
                        final byte[] key,
                        final byte[] family,
@@ -265,6 +276,7 @@ public final class DeleteRequest extends BatchableRpc
    * @deprecated
    * @throws IllegalArgumentException if any argument is malformed.
    */
+  @SuppressWarnings("deprecation")
   public DeleteRequest(final byte[] table,
                        final byte[] key,
                        final byte[] family,
@@ -280,6 +292,7 @@ public final class DeleteRequest extends BatchableRpc
    * @param key The key of the row to edit in that table.
    * @throws IllegalArgumentException if any argument is malformed.
    */
+  @SuppressWarnings("deprecation")
   public DeleteRequest(final String table, final String key) {
     this(table.getBytes(), key.getBytes(), null, null,
          KeyValue.TIMESTAMP_NOW, RowLock.NO_LOCK);
@@ -292,6 +305,7 @@ public final class DeleteRequest extends BatchableRpc
    * @param family The column family to edit in that table.
    * @throws IllegalArgumentException if any argument is malformed.
    */
+  @SuppressWarnings("deprecation")
   public DeleteRequest(final String table,
                        final String key,
                        final String family) {
@@ -308,6 +322,7 @@ public final class DeleteRequest extends BatchableRpc
    * Can be {@code null} since version 1.1.
    * @throws IllegalArgumentException if any argument is malformed.
    */
+  @SuppressWarnings("deprecation")
   public DeleteRequest(final String table,
                        final String key,
                        final String family,
@@ -328,6 +343,7 @@ public final class DeleteRequest extends BatchableRpc
    * @deprecated
    * @throws IllegalArgumentException if any argument is malformed.
    */
+  @SuppressWarnings("deprecation")
   public DeleteRequest(final String table,
                        final String key,
                        final String family,
@@ -345,6 +361,7 @@ public final class DeleteRequest extends BatchableRpc
    * {@link KeyValue} specifies a timestamp, then this specific timestamp only
    * will be deleted.
    */
+  @SuppressWarnings("deprecation")
   public DeleteRequest(final byte[] table, final KeyValue kv) {
     this(table, kv.key(), kv.family(), new byte[][] { kv.qualifier() },
          kv.timestamp(), RowLock.NO_LOCK);
@@ -359,6 +376,7 @@ public final class DeleteRequest extends BatchableRpc
    * @param lock Ignored
    * @deprecated
    */
+  @SuppressWarnings("deprecation")
   public DeleteRequest(final byte[] table,
                        final KeyValue kv,
                        final RowLock lock) {

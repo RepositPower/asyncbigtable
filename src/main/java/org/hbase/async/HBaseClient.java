@@ -71,6 +71,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.google.cloud.bigtable.hbase.BigtableConfiguration;
+import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import com.google.common.cache.LoadingCache;
 import com.google.common.collect.Lists;
 import com.stumbleupon.async.Callback;
@@ -99,8 +100,7 @@ public final class HBaseClient {
    * TODO(tsuna): Make the tick duration configurable?
    */
   private final HashedWheelTimer
-      timer = new HashedWheelTimer(Threads.newDaemonThreadFactory("Flush-Timer"), 20, MILLISECONDS);
-
+      timer = new HashedWheelTimer(new ThreadFactoryBuilder().setDaemon(true).setNameFormat("HBaseClient-Timer-%d").build(),20, MILLISECONDS);
   /** Up to how many milliseconds can we buffer an edit on the client side.  */
   private volatile short flush_interval = 1000;  // ms
 
@@ -287,7 +287,21 @@ public final class HBaseClient {
   public HBaseClient(final Configuration configuration, final ExecutorService executor) {
     this.executor = executor;
     num_connections_created.increment();
-    hbase_config = BigtableConfiguration.asyncConfigure(configuration);
+
+    // --- FIX: Extract project/instance IDs and call the correct 'configure' method ---
+    final String projectId = configuration.get("google.bigtable.project.id");
+    final String instanceId = configuration.get("google.bigtable.instance.id");
+
+    if (projectId == null || projectId.isEmpty()) {
+        throw new IllegalArgumentException("Missing required configuration: google.bigtable.project.id");
+    }
+    if (instanceId == null || instanceId.isEmpty()) {
+        throw new IllegalArgumentException("Missing required configuration: google.bigtable.instance.id");
+    }
+    
+    hbase_config = BigtableConfiguration.configure(configuration, projectId, instanceId);
+    // --- END FIX ---
+
     LOG.info("BigTable API: Connecting with config: {}", hbase_config);
     
     try {
@@ -609,6 +623,7 @@ public final class HBaseClient {
    * @throws TableNotFoundException (deferred) if the table doesn't exist.
    * @throws NoSuchColumnFamilyException (deferred) if the family doesn't exist.
    */
+  @SuppressWarnings("unchecked")
   public Deferred<Object> ensureTableFamilyExists(final byte[] table, final byte[] family) {
     if (LOG.isDebugEnabled()) {
       LOG.debug("BigTable API: Checking if table [{}] and family [{}] exist", Bytes.pretty(table),
@@ -1177,6 +1192,7 @@ public final class HBaseClient {
    * (think of it as {@code Deferred<Void>}).  But you probably want to attach
    * at least an errback to this {@code Deferred} to handle failures.
    */
+  @SuppressWarnings("deprecation")
   public Deferred<Object> append(final AppendRequest request) {
     num_appends.increment();
 
@@ -1217,6 +1233,7 @@ public final class HBaseClient {
    * the CAS failed because the value in BigTable didn't match the expected value
    * of the CAS request.
    */
+  @SuppressWarnings("deprecation")
   public Deferred<Boolean> compareAndSet(final PutRequest edit,
                                          final byte[] expected) {
     
@@ -1271,6 +1288,7 @@ public final class HBaseClient {
    * inserted in BigTable, {@code false} if there was already a value in the
    * given cell.
    */
+  @SuppressWarnings("deprecation")
   public Deferred<Boolean> atomicCreate(final PutRequest edit) {
     return compareAndSet(edit, EMPTY_ARRAY);
   }

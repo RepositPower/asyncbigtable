@@ -95,6 +95,7 @@ public final class PutRequest extends BatchableRpc
    * @param qualifier The column qualifier to edit in that family.
    * @param value The value to store.
    */
+  @SuppressWarnings("deprecation")
   public PutRequest(final byte[] table,
                     final byte[] key,
                     final byte[] family,
@@ -121,6 +122,7 @@ public final class PutRequest extends BatchableRpc
    * @throws IllegalArgumentException if {@code qualifiers.length == 0}
    * or if {@code qualifiers.length != values.length}
    */
+  @SuppressWarnings("deprecation")
   public PutRequest(final byte[] table,
                     final byte[] key,
                     final byte[] family,
@@ -140,6 +142,7 @@ public final class PutRequest extends BatchableRpc
    * @param value The value to store.
    * @param timestamp The timestamp to set on this edit.
    */
+  @SuppressWarnings("deprecation")
   public PutRequest(final byte[] table,
                     final byte[] key,
                     final byte[] family,
@@ -161,7 +164,8 @@ public final class PutRequest extends BatchableRpc
    * @throws IllegalArgumentException if {@code qualifiers.length == 0}
    * or if {@code qualifiers.length != values.length}
    */
-  public PutRequest(final byte[] table,
+   @SuppressWarnings("deprecation")
+   public PutRequest(final byte[] table,
                     final byte[] key,
                     final byte[] family,
                     final byte[][] qualifiers,
@@ -187,6 +191,7 @@ public final class PutRequest extends BatchableRpc
    * @param lock Ignored
    * @deprecated
    */
+  @SuppressWarnings("deprecation")
   public PutRequest(final byte[] table,
                     final byte[] key,
                     final byte[] family,
@@ -233,6 +238,7 @@ public final class PutRequest extends BatchableRpc
    * @throws IllegalArgumentException if {@code qualifiers.length == 0}
    * or if {@code qualifiers.length != values.length}
    */
+  @SuppressWarnings("deprecation")
   public PutRequest(final byte[] table,
                     final byte[] key,
                     final byte[] family,
@@ -257,6 +263,7 @@ public final class PutRequest extends BatchableRpc
    * @param qualifier The column qualifier to edit in that family.
    * @param value The value to store.
    */
+  @SuppressWarnings("deprecation")
   public PutRequest(final String table,
                     final String key,
                     final String family,
@@ -283,6 +290,7 @@ public final class PutRequest extends BatchableRpc
    * @param lock Ignored
    * @deprecated
    */
+  @SuppressWarnings("deprecation")
   public PutRequest(final String table,
                     final String key,
                     final String family,
@@ -299,6 +307,7 @@ public final class PutRequest extends BatchableRpc
    * @param table The table to edit.
    * @param kv The {@link KeyValue} to store.
    */
+  @SuppressWarnings("deprecation")
   public PutRequest(final byte[] table,
                     final KeyValue kv) {
     this(table, kv, RowLock.NO_LOCK);
@@ -311,6 +320,7 @@ public final class PutRequest extends BatchableRpc
    * @param lock Ignored
    * @deprecated
    */
+  @SuppressWarnings("deprecation")
   public PutRequest(final byte[] table,
                     final KeyValue kv,
                     final RowLock lock) {

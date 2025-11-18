@@ -31,6 +31,7 @@ package org.hbase.async;
  * operator (equal, greater, not equal, etc) and a filter comparator.
  * @since 1.6
  */
+@SuppressWarnings("deprecation")
 public abstract class CompareFilter extends ScanFilter {
 
   /** Comparison operators. */

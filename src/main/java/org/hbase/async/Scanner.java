@@ -33,6 +33,11 @@ import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.NavigableMap;
 
+// Imports required for Phase 2 fix (Explicit RowRange construction)
+import com.google.bigtable.v2.RowRange;
+import com.google.protobuf.ByteString;
+
+import com.google.cloud.bigtable.hbase.BigtableExtendedScan;
 import org.apache.hadoop.hbase.client.Result;
 import org.apache.hadoop.hbase.client.ResultScanner;
 import org.apache.hadoop.hbase.client.Scan;
@@ -82,7 +87,7 @@ public final class Scanner {
   private static final Logger LOG = LoggerFactory.getLogger(Scanner.class);
 
   /** HBase API scan instance */
-  private final Scan hbase_scan;
+  private final BigtableExtendedScan hbase_scan;
 
   /**
    * HBase API ResultScanner. After the scan is submitted is must not be null.
@@ -188,7 +193,7 @@ public final class Scanner {
     this.client = client;
     this.table = table;
 
-    hbase_scan = new Scan();
+    hbase_scan = new BigtableExtendedScan();
   }
 
   /**
@@ -210,8 +215,6 @@ public final class Scanner {
     KeyValue.checkKey(start_key);
     checkScanningNotStarted();
     this.start_key = start_key;
-
-    hbase_scan.setStartRow(start_key);
   }
 
   /**
@@ -235,8 +238,6 @@ public final class Scanner {
     KeyValue.checkKey(stop_key);
     checkScanningNotStarted();
     this.stop_key = stop_key;
-
-    hbase_scan.setStopRow(stop_key);
   }
 
   /**
@@ -522,7 +523,7 @@ public final class Scanner {
     checkScanningNotStarted();
     this.versions = versions;
     
-    hbase_scan.setMaxVersions(versions);
+    hbase_scan.readVersions(versions);
   }
 
   /**
@@ -671,11 +672,70 @@ public final class Scanner {
       throw new IllegalArgumentException("Invalid time range", e);
     }
   }
-  
-  /** @return the HTable scan object */
-  Scan getHbaseScan() {
+
+/** @return the HTable scan object */
+  BigtableExtendedScan getHbaseScan() {
+    // ---[ PHASE 1: Whitebox Logging - Inputs ]---
+    // Log the inputs provided to the shim.
+    LOG.info("DEBUG-SHIM: Preparing Scan. StartKey(Hex)={}, StopKey(Hex)={}, Filter={}",
+             Bytes.hex(this.start_key), Bytes.hex(this.stop_key), this.filter);
+    // ---[ End Logging ]---
+
+    // ---[ PHASE 2 FIX: Explicit Row Range Construction ]---
+    // The previous logic used: hbase_scan.addRange(this.start_key, this.stop_key);
+    // This convenience wrapper might not handle EMPTY_ARRAY correctly for unbounded ranges
+    // in the new driver. We explicitly use the Protobuf builder instead for robustness.
+
+    final RowRange.Builder rangeBuilder = RowRange.newBuilder();
+    boolean rangeSet = false;
+
+    if (this.start_key != null && this.start_key.length > 0) {
+        // Inclusive start key
+        rangeBuilder.setStartKeyClosed(ByteString.copyFrom(this.start_key));
+        rangeSet = true;
+    } else {
+        LOG.info("DEBUG-SHIM: Start key empty, treating as start of table.");
+    }
+
+    if (this.stop_key != null && this.stop_key.length > 0) {
+        // Exclusive stop key
+        rangeBuilder.setEndKeyOpen(ByteString.copyFrom(this.stop_key));
+        rangeSet = true;
+    } else {
+        LOG.info("DEBUG-SHIM: Stop key empty, treating as end of table.");
+    }
+
+    // If boundaries were set, add the range. If neither, Bigtable defaults to a full scan implicitly.
+    if (rangeSet) {
+        hbase_scan.addRange(rangeBuilder.build());
+    }
+    // ---[ End Phase 2 Fix ]---
+
+    // ---[ PHASE 1: Whitebox Logging - Outputs (Ranges) ]---
+    try {
+        // 1. Log Legacy HBase API fields (should be empty/null if using BigtableExtendedScan correctly)
+        byte[] legacyStart = hbase_scan.getStartRow();
+        byte[] legacyStop = hbase_scan.getStopRow();
+        LOG.info("DEBUG-SHIM: Driver Legacy StartRow(Hex)={}, StopRow(Hex)={}",
+                 legacyStart == null ? "NULL" : Bytes.hex(legacyStart),
+                 legacyStop == null ? "NULL" : Bytes.hex(legacyStop));
+
+        // 2. Log the Bigtable RowSet (CRITICAL: This defines the actual ranges sent to Bigtable)
+        if (hbase_scan.getRowSet() != null) {
+            // This logs the Protobuf structure (e.g., start_key_closed, end_key_open).
+            LOG.info("DEBUG-SHIM: Driver RowSet={}", hbase_scan.getRowSet().toString());
+        } else {
+            // This is expected ONLY if rangeSet was false (full table scan).
+            LOG.info("DEBUG-SHIM: Driver RowSet is NULL (Indicates Full Table Scan).");
+        }
+    } catch (Exception e) {
+        LOG.error("DEBUG-SHIM: Exception during post-addRange introspection logging", e);
+    }
+    // ---[ End Logging ]---
+
     // setup the filters
     if (filter == null) {
+      LOG.info("DEBUG-SHIM: No filter attached.");
       return hbase_scan;
     }
     
@@ -693,7 +753,33 @@ public final class Scanner {
 //      hbase_scan.setFilter(((KeyRegexpFilter)filter).getRegexFilterForBigtable());
 //      return hbase_scan;
 //    }
-    hbase_scan.setFilter(filter.getBigtableFilter());
+
+    // ---[ PHASE 3: Filter Attachment (Relies on KeyRegexpFilter fix) ]---
+    try {
+        // This calls filter.getBigtableFilter(). With the Phase 3 fix applied (BinaryRegexComparator),
+        // this should now correctly generate the filter without reflection errors.
+        hbase_scan.setFilter(filter.getBigtableFilter());
+
+        // ---[ PHASE 1: Whitebox Logging - Outputs (Filters) ]---
+        if (hbase_scan.getFilter() != null) {
+            LOG.info("DEBUG-SHIM: Driver Filter Attached={}", hbase_scan.getFilter().toString());
+        } else {
+            // This might happen if filter.getBigtableFilter() returned null unexpectedly.
+            LOG.error("DEBUG-SHIM: CRITICAL: Driver Filter is NULL after attachment attempt.");
+        }
+        // ---[ End Logging ]---
+
+    } catch (Exception e) {
+        // Catch failures during filter creation (if Phase 3 fix was missed or incomplete).
+        LOG.error("DEBUG-SHIM: CRITICAL: Failed to create or attach filter. Check KeyRegexpFilter implementation.", e);
+        // Rethrow to ensure failure is visible during testing.
+        if (e instanceof RuntimeException) {
+            throw (RuntimeException) e;
+        }
+        throw new RuntimeException("Failed during scan filter attachment.", e);
+    }
+    // ---[ End Phase 3 ]---
+
     return hbase_scan;
   }
 

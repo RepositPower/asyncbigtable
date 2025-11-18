@@ -174,6 +174,7 @@ public final class AppendRequest extends BatchableRpc
    * @param table The table to edit.
    * @param kv The {@link KeyValue} to store.
    */
+  @SuppressWarnings("deprecation")
   public AppendRequest(final byte[] table,
                      final KeyValue kv) {
     super(table, kv.key(), kv.family(), kv.timestamp(), RowLock.NO_LOCK);
@@ -182,6 +183,7 @@ public final class AppendRequest extends BatchableRpc
   }
 
   /** Private constructor.  */
+  @SuppressWarnings("deprecation")
   private AppendRequest(final byte[] table,
                      final byte[] key,
                      final byte[] family,

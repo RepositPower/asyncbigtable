@@ -29,6 +29,8 @@ package org.hbase.async;
 import org.apache.hadoop.hbase.filter.ByteArrayComparable;
 import org.apache.hadoop.hbase.filter.CompareFilter;
 import org.apache.hadoop.hbase.filter.Filter;
+// Import the correct comparator for raw byte regex
+import org.apache.hadoop.hbase.filter.BinaryRegexComparator;
 import org.apache.hadoop.hbase.filter.RegexStringComparator;
 import org.apache.hadoop.hbase.filter.RowFilter;
 import org.apache.hbase.thirdparty.io.netty.util.CharsetUtil;
@@ -147,17 +149,21 @@ public final class KeyRegexpFilter extends ScanFilter {
   
   @Override
   Filter getBigtableFilter() {
+    /*
+     * PHASE 3 FIX: The previous implementation used RegexStringComparator and a fragile
+     * reflection hack (shown below, commented out) to inject raw bytes, bypassing charset issues.
+     *
+     * We replace this with BinaryRegexComparator, which operates directly on byte arrays.
+     * This is stable and correct for OpenTSDB's raw byte key structure.
+     */
+
+    // Original implementation using reflection:
+    /*
     RegexStringComparator comparator = new RegexStringComparator(regexp_string);
     comparator.setCharset(charset_object);
     try {
       // WARNING: This is some ugly ass code. It WILL break at some point. 
-      // Bigtable uses RE2 and runs in raw byte mode. TSDB writes regex with 
-      // byte values but when passing it through the HTable APIs it's converted
-      // to UTF and serializes differently than the old AsyncHBase client. The
-      // native BigTable client will pass the regex along properly BUT we need
-      // to bypass the RegexStringComparator methods and inject our ASCII regex
-      // directly into the underlying comparator object. Hopefully this is 
-      // temporary (famous last words) until we get to a native Bigtable wrapper.
+      // ...
       final Field field = ByteArrayComparable.class.getDeclaredField("value");
       field.setAccessible(true);
       field.set(comparator, regexp_string.getBytes(HBaseClient.ASCII));
@@ -170,7 +176,12 @@ public final class KeyRegexpFilter extends ScanFilter {
        throw new RuntimeException("Access denied when hacking the "
           + "regex comparator field", e);
     }
+    */
+
+    // New robust implementation:
+    // We use the raw 'regexp' bytes provided during construction.
+    BinaryRegexComparator comparator = new BinaryRegexComparator(this.regexp);
+    return new RowFilter(CompareFilter.CompareOp.EQUAL, comparator);
   }
 
 }
-
