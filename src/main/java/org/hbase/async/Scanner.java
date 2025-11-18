@@ -678,7 +678,7 @@ public final class Scanner {
     // ---[ PHASE 1: Whitebox Logging - Inputs ]---
     // Log the inputs provided to the shim.
     LOG.info("DEBUG-SHIM: Preparing Scan. StartKey(Hex)={}, StopKey(Hex)={}, Filter={}",
-             Bytes.hex(this.start_key), Bytes.hex(this.stop_key), this.filter);
+             Bytes.pretty(this.start_key), Bytes.pretty(this.stop_key), this.filter);
     // ---[ End Logging ]---
 
     // ---[ PHASE 2 FIX: Explicit Row Range Construction ]---
@@ -717,8 +717,8 @@ public final class Scanner {
         byte[] legacyStart = hbase_scan.getStartRow();
         byte[] legacyStop = hbase_scan.getStopRow();
         LOG.info("DEBUG-SHIM: Driver Legacy StartRow(Hex)={}, StopRow(Hex)={}",
-                 legacyStart == null ? "NULL" : Bytes.hex(legacyStart),
-                 legacyStop == null ? "NULL" : Bytes.hex(legacyStop));
+                 legacyStart == null ? "NULL" : Bytes.pretty(legacyStart),
+                 legacyStop == null ? "NULL" : Bytes.pretty(legacyStop));
 
         // 2. Log the Bigtable RowSet (CRITICAL: This defines the actual ranges sent to Bigtable)
         if (hbase_scan.getRowSet() != null) {

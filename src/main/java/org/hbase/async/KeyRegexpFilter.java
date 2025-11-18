@@ -29,8 +29,6 @@ package org.hbase.async;
 import org.apache.hadoop.hbase.filter.ByteArrayComparable;
 import org.apache.hadoop.hbase.filter.CompareFilter;
 import org.apache.hadoop.hbase.filter.Filter;
-// Import the correct comparator for raw byte regex
-import org.apache.hadoop.hbase.filter.BinaryRegexComparator;
 import org.apache.hadoop.hbase.filter.RegexStringComparator;
 import org.apache.hadoop.hbase.filter.RowFilter;
 import org.apache.hbase.thirdparty.io.netty.util.CharsetUtil;
@@ -178,9 +176,11 @@ public final class KeyRegexpFilter extends ScanFilter {
     }
     */
 
-    // New robust implementation:
-    // We use the raw 'regexp' bytes provided during construction.
-    BinaryRegexComparator comparator = new BinaryRegexComparator(this.regexp);
+    // Fallback implementation:
+    // Use RegexStringComparator with ISO-8859-1 (Latin-1) encoding. 
+    // This maps bytes 0-255 to chars 0-255 1:1, allowing "binary" regex matching.
+    RegexStringComparator comparator = new RegexStringComparator(new String(this.regexp, CharsetUtil.ISO_8859_1));
+    comparator.setCharset(CharsetUtil.ISO_8859_1); // Ensure server side uses same charset
     return new RowFilter(CompareFilter.CompareOp.EQUAL, comparator);
   }
 
