@@ -34,8 +34,8 @@ import java.util.ArrayList;
 import java.util.NavigableMap;
 
 // Imports required for Phase 2 fix (Explicit RowRange construction)
-import com.google.bigtable.v2.RowRange;
-import com.google.protobuf.ByteString;
+import com.google.bigtable.repackaged.com.google.bigtable.v2.RowRange;
+import com.google.bigtable.repackaged.com.google.protobuf.ByteString;
 
 import com.google.cloud.bigtable.hbase.BigtableExtendedScan;
 import org.apache.hadoop.hbase.client.Result;

@@ -33,6 +33,24 @@
     <url>https://github.com/OpenTSDB/asyncbigtable/issues</url>
   </issueManagement>
 
+<dependencyManagement>
+        <dependencies>
+            <dependency>
+                <groupId>io.opentelemetry</groupId>
+                <artifactId>opentelemetry-bom</artifactId>
+                <version>1.34.1</version> <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>com.google.cloud</groupId>
+                <artifactId>libraries-bom</artifactId>
+                <version>26.27.0</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+        </dependencies>
+    </dependencyManagement>
+
   <developers>
     <developer>
       <id>tsuna</id>
@@ -231,6 +249,10 @@
 
   <dependencies>
     <dependency>
+      <groupId>io.opentelemetry</groupId>
+      <artifactId>opentelemetry-api</artifactId>
+    </dependency>
+    <dependency>
       <groupId>com.stumbleupon</groupId>
       <artifactId>async</artifactId>
       <version>1.4.1</version>
@@ -242,19 +264,16 @@
       <version>1.7.7</version>
     </dependency>
 
-    <!-- OpenTSDB depends on guava 18.0 -->
     <dependency>
       <groupId>com.google.guava</groupId>
       <artifactId>guava</artifactId>
       <version>27.0-jre</version>
     </dependency>
-
     <dependency>
       <groupId>com.google.cloud.bigtable</groupId>
-      <artifactId>bigtable-hbase-2.x</artifactId>
+      <artifactId>bigtable-hbase-2.x-hadoop</artifactId>
       <version>2.15.5</version>
-     </dependency>
-
+    </dependency>
     <dependency>
       <groupId>org.apache.zookeeper</groupId>
       <artifactId>zookeeper</artifactId>
