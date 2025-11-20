@@ -71,6 +71,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import com.google.cloud.bigtable.hbase.BigtableConfiguration;
+import com.google.common.util.concurrent.ThreadFactoryBuilder;
 import com.google.common.cache.LoadingCache;
 import com.google.common.collect.Lists;
 import com.stumbleupon.async.Callback;
@@ -99,7 +100,7 @@ public final class HBaseClient {
    * TODO(tsuna): Make the tick duration configurable?
    */
   private final HashedWheelTimer
-      timer = new HashedWheelTimer(Threads.newDaemonThreadFactory("Flush-Timer"), 20, MILLISECONDS);
+      timer = new HashedWheelTimer(new ThreadFactoryBuilder().setDaemon(true).setNameFormat("HBaseClient-Timer-%d").build(),20, MILLISECONDS);
 
   /** Up to how many milliseconds can we buffer an edit on the client side.  */
   private volatile short flush_interval = 1000;  // ms
@@ -287,7 +288,21 @@ public final class HBaseClient {
   public HBaseClient(final Configuration configuration, final ExecutorService executor) {
     this.executor = executor;
     num_connections_created.increment();
-    hbase_config = BigtableConfiguration.asyncConfigure(configuration);
+
+    // --- FIX: Extract project/instance IDs and call the correct 'configure' method ---
+    final String projectId = configuration.get("google.bigtable.project.id");
+    final String instanceId = configuration.get("google.bigtable.instance.id");
+
+    if (projectId == null || projectId.isEmpty()) {
+        throw new IllegalArgumentException("Missing required configuration: google.bigtable.project.id");
+    }
+    if (instanceId == null || instanceId.isEmpty()) {
+        throw new IllegalArgumentException("Missing required configuration: google.bigtable.instance.id");
+    }
+    
+    hbase_config = BigtableConfiguration.configure(configuration, projectId, instanceId);
+    // --- END FIX ---
+
     LOG.info("BigTable API: Connecting with config: {}", hbase_config);
     
     try {

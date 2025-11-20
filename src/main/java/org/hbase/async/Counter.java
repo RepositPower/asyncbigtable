@@ -26,7 +26,7 @@
  */
 package org.hbase.async;
 
-import org.hbase.async.jsr166e.LongAdder;
+import java.util.concurrent.atomic.LongAdder;
 
 /**
  * An atomic counter to replace {@link java.util.concurrent.atomic.AtomicLong}.
