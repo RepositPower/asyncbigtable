@@ -81,9 +81,6 @@ import com.stumbleupon.async.Deferred;
 public final class Scanner {
   private static final Logger LOG = LoggerFactory.getLogger(Scanner.class);
 
-  /** HBase API scan instance */
-  private final BigtableExtendedScan hbase_scan;
-
   /**
    * HBase API ResultScanner. After the scan is submitted is must not be null.
    */
@@ -187,8 +184,6 @@ public final class Scanner {
     KeyValue.checkTable(table);
     this.client = client;
     this.table = table;
-
-    hbase_scan = new BigtableExtendedScan();
   }
 
   /**
@@ -254,8 +249,6 @@ public final class Scanner {
     KeyValue.checkFamily(family);
     checkScanningNotStarted();
     families = new byte[][] { family };
-
-    hbase_scan.addFamily(family);
   }
 
   /** Specifies a particular column family to scan.  */
@@ -288,14 +281,6 @@ public final class Scanner {
     this.families = families;
     this.qualifiers = qualifiers;
 
-    for (int i = 0; i < families.length; i++) {
-      KeyValue.checkFamily(families[i]);
-      if (qualifiers != null && qualifiers[i] != null) {
-          for (byte[] qualifier : qualifiers[i]) {
-            hbase_scan.addColumn(families[i], qualifier);
-          }
-      }
-    }
   }
 
   /**
@@ -309,7 +294,6 @@ public final class Scanner {
       KeyValue.checkFamily(this.families[i]);
       qualifiers[i] = null;
 
-      hbase_scan.addFamily(this.families[i]);
     }
   }
 
@@ -327,8 +311,6 @@ public final class Scanner {
     checkScanningNotStarted();
     this.qualifiers = new byte[][][] { { qualifier } };
 
-    if (families.length > 0)
-      hbase_scan.addColumn(families[0], qualifier);
   }
 
   /** Specifies a particular column qualifier to scan.  */
@@ -375,7 +357,6 @@ public final class Scanner {
    */
   public void clearFilter() {
     filter = null;
-    hbase_scan.setFilter(null);
   }
 
   /**
@@ -423,7 +404,6 @@ public final class Scanner {
   public void setServerBlockCache(final boolean populate_blockcache) {
     checkScanningNotStarted();
     this.populate_blockcache = populate_blockcache;
-    hbase_scan.setCacheBlocks(populate_blockcache);
   }
 
   /**
@@ -489,7 +469,6 @@ public final class Scanner {
     }
     checkScanningNotStarted();
     this.max_num_kvs = max_num_kvs;
-    hbase_scan.setBatch(max_num_kvs);
   }
 
   /**
@@ -518,7 +497,6 @@ public final class Scanner {
     checkScanningNotStarted();
     this.versions = versions;
     
-    hbase_scan.readVersions(versions);
   }
 
   /**
@@ -549,7 +527,6 @@ public final class Scanner {
     checkScanningNotStarted();
     this.max_num_bytes = max_num_bytes;
 
-    hbase_scan.setMaxResultSize(max_num_bytes);
   }
 
   /**
@@ -582,11 +559,6 @@ public final class Scanner {
     checkScanningNotStarted();
     min_timestamp = timestamp;
 
-    try {
-      hbase_scan.setTimeRange(getMinTimestamp(), getMaxTimestamp());
-    } catch (IOException e) {
-      throw new IllegalArgumentException("Invalid timestamp: " + timestamp, e);
-    }
   }
 
   /**
@@ -619,11 +591,6 @@ public final class Scanner {
     checkScanningNotStarted();
     max_timestamp = timestamp;
 
-    try {
-      hbase_scan.setTimeRange(getMinTimestamp(), getMaxTimestamp());
-    } catch (IOException e) {
-      throw new IllegalArgumentException("Invalid timestamp: " + timestamp, e);
-    }
   }
 
   /**
@@ -661,97 +628,50 @@ public final class Scanner {
     this.min_timestamp = min_timestamp;
     this.max_timestamp = max_timestamp;
 
-    try {
-      hbase_scan.setTimeRange(getMinTimestamp(), getMaxTimestamp());
-    } catch (IOException e) {
-      throw new IllegalArgumentException("Invalid time range", e);
-    }
   }
 
-/** @return the HTable scan object */
+
   BigtableExtendedScan getHbaseScan() {
+    // Instantiate a NEW object to guarantee a clean state
+    BigtableExtendedScan scan = new BigtableExtendedScan();
 
-    // ---[ Whitebox Logging - Inputs ]---
-    LOG.info("DEBUG-SHIM: Preparing Scan. StartKey(Hex)={}, StopKey(Hex)={}, Filter={}",
-             Bytes.pretty(this.start_key), Bytes.pretty(this.stop_key), this.filter);
+    // Apply Ranges (BigtableExtendedScan treats empty byte[] as unbounded)
+    scan.addRange(this.start_key, this.stop_key);
 
-    // ---[ RANGES ]---
-    // BigtableExtendedScan requires addRange instead of setStartRow/setStopRow.
-    // this.start_key and this.stop_key default to EMPTY_ARRAY, which 
-    // Bigtable interprets correctly as "start/end of table" (unbounded).
-    hbase_scan.addRange(this.start_key, this.stop_key);
-
-    // ---[ PHASE 1: Whitebox Logging - Outputs (Ranges) ]---
+    // Apply Configuration from local Scanner fields
     try {
-        // 1. Log Legacy HBase API fields (should be empty/null if using BigtableExtendedScan correctly)
-        byte[] legacyStart = hbase_scan.getStartRow();
-        byte[] legacyStop = hbase_scan.getStopRow();
-        LOG.info("DEBUG-SHIM: Driver Legacy StartRow(Hex)={}, StopRow(Hex)={}",
-                 legacyStart == null ? "NULL" : Bytes.pretty(legacyStart),
-                 legacyStop == null ? "NULL" : Bytes.pretty(legacyStop));
-
-        // 2. Log the Bigtable RowSet (CRITICAL: This defines the actual ranges sent to Bigtable)
-        if (hbase_scan.getRowSet() != null) {
-            // This logs the Protobuf structure (e.g., start_key_closed, end_key_open).
-            LOG.info("DEBUG-SHIM: Driver RowSet={}", hbase_scan.getRowSet().toString());
-        } else {
-            // This is expected ONLY if rangeSet was false (full table scan).
-            LOG.info("DEBUG-SHIM: Driver RowSet is NULL (Indicates Full Table Scan).");
-        }
-    } catch (Exception e) {
-        LOG.error("DEBUG-SHIM: Exception during post-addRange introspection logging", e);
+        scan.setTimeRange(this.min_timestamp, this.max_timestamp);
+    } catch (IOException e) {
+        // This technically shouldn't happen as setters validate, 
+        // but we must handle the checked exception.
+        throw new RuntimeException("Invalid time range configuration", e);
     }
-    // ---[ End Logging ]---
 
-    // setup the filters
-    if (filter == null) {
-      LOG.info("DEBUG-SHIM: No filter attached.");
-      return hbase_scan;
-    }
-    
-    // TODO - right now we ONLY push the regex filter to Bigtable. The fuzzy
-    // filter isn't setup properly yet and we're not using column filters at this
-    // time.
-//    if (filter instanceof FilterList) {
-//      for (final ScanFilter sf : ((FilterList)filter).getFilters()) {
-//        if (sf instanceof KeyRegexpFilter) {
-//          hbase_scan.setFilter(((KeyRegexpFilter)sf).getRegexFilterForBigtable());
-//          return hbase_scan;
-//        }
-//      }
-//    } else if (filter instanceof KeyRegexpFilter) {
-//      hbase_scan.setFilter(((KeyRegexpFilter)filter).getRegexFilterForBigtable());
-//      return hbase_scan;
-//    }
+    scan.readVersions(this.versions);
+    scan.setBatch(this.max_num_kvs);
+    scan.setMaxResultSize(this.max_num_bytes);
+    scan.setCacheBlocks(this.populate_blockcache);
 
-    // ---[ PHASE 3: Filter Attachment (Relies on KeyRegexpFilter fix) ]---
-    try {
-
-        // Standard HBase API attachment. Relies on KeyRegexpFilter returning a
-        // correctly charset-configured RegexStringComparator.
-        hbase_scan.setFilter(filter.getBigtableFilter());
-
-        // ---[ PHASE 1: Whitebox Logging - Outputs (Filters) ]---
-        if (hbase_scan.getFilter() != null) {
-            LOG.info("DEBUG-SHIM: Driver Filter Attached={}", hbase_scan.getFilter().toString());
-        } else {
-            // This might happen if filter.getBigtableFilter() returned null unexpectedly.
-            LOG.error("DEBUG-SHIM: CRITICAL: Driver Filter is NULL after attachment attempt.");
+    // Apply Families and Qualifiers
+    if (this.families != null) {
+        for (int i = 0; i < this.families.length; i++) {
+            byte[] family = this.families[i];
+            if (this.qualifiers != null && i < this.qualifiers.length && this.qualifiers[i] != null) {
+                for (byte[] qualifier : this.qualifiers[i]) {
+                    scan.addColumn(family, qualifier);
+                }
+            } else {
+                scan.addFamily(family);
+            }
         }
-        // ---[ End Logging ]---
-
-    } catch (Exception e) {
-        // Catch failures during filter creation (if Phase 3 fix was missed or incomplete).
-        LOG.error("DEBUG-SHIM: CRITICAL: Failed to create or attach filter. Check KeyRegexpFilter implementation.", e);
-        // Rethrow to ensure failure is visible during testing.
-        if (e instanceof RuntimeException) {
-            throw (RuntimeException) e;
-        }
-        throw new RuntimeException("Failed during scan filter attachment.", e);
     }
-    // ---[ End Phase 3 ]---
 
-    return hbase_scan;
+    // Apply Filter - This invokes your new KeyRegexpFilter logic
+    if (this.filter != null) {
+        scan.setFilter(this.filter.getBigtableFilter());
+    }
+
+    return scan;
   }
 
   /** @return the scanner results to work with */
