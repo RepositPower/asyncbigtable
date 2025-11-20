@@ -33,14 +33,9 @@ import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.NavigableMap;
 
-// Imports required for Phase 2 fix (Explicit RowRange construction)
-import com.google.bigtable.repackaged.com.google.bigtable.v2.RowRange;
-import com.google.bigtable.repackaged.com.google.protobuf.ByteString;
-
 import com.google.cloud.bigtable.hbase.BigtableExtendedScan;
 import org.apache.hadoop.hbase.client.Result;
 import org.apache.hadoop.hbase.client.ResultScanner;
-import org.apache.hadoop.hbase.client.Scan;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -675,41 +670,16 @@ public final class Scanner {
 
 /** @return the HTable scan object */
   BigtableExtendedScan getHbaseScan() {
-    // ---[ PHASE 1: Whitebox Logging - Inputs ]---
-    // Log the inputs provided to the shim.
+
+    // ---[ Whitebox Logging - Inputs ]---
     LOG.info("DEBUG-SHIM: Preparing Scan. StartKey(Hex)={}, StopKey(Hex)={}, Filter={}",
              Bytes.pretty(this.start_key), Bytes.pretty(this.stop_key), this.filter);
-    // ---[ End Logging ]---
 
-    // ---[ PHASE 2 FIX: Explicit Row Range Construction ]---
-    // The previous logic used: hbase_scan.addRange(this.start_key, this.stop_key);
-    // This convenience wrapper might not handle EMPTY_ARRAY correctly for unbounded ranges
-    // in the new driver. We explicitly use the Protobuf builder instead for robustness.
-
-    final RowRange.Builder rangeBuilder = RowRange.newBuilder();
-    boolean rangeSet = false;
-
-    if (this.start_key != null && this.start_key.length > 0) {
-        // Inclusive start key
-        rangeBuilder.setStartKeyClosed(ByteString.copyFrom(this.start_key));
-        rangeSet = true;
-    } else {
-        LOG.info("DEBUG-SHIM: Start key empty, treating as start of table.");
-    }
-
-    if (this.stop_key != null && this.stop_key.length > 0) {
-        // Exclusive stop key
-        rangeBuilder.setEndKeyOpen(ByteString.copyFrom(this.stop_key));
-        rangeSet = true;
-    } else {
-        LOG.info("DEBUG-SHIM: Stop key empty, treating as end of table.");
-    }
-
-    // If boundaries were set, add the range. If neither, Bigtable defaults to a full scan implicitly.
-    if (rangeSet) {
-        hbase_scan.addRange(rangeBuilder.build());
-    }
-    // ---[ End Phase 2 Fix ]---
+    // ---[ RANGES ]---
+    // BigtableExtendedScan requires addRange instead of setStartRow/setStopRow.
+    // this.start_key and this.stop_key default to EMPTY_ARRAY, which 
+    // Bigtable interprets correctly as "start/end of table" (unbounded).
+    hbase_scan.addRange(this.start_key, this.stop_key);
 
     // ---[ PHASE 1: Whitebox Logging - Outputs (Ranges) ]---
     try {
@@ -756,8 +726,9 @@ public final class Scanner {
 
     // ---[ PHASE 3: Filter Attachment (Relies on KeyRegexpFilter fix) ]---
     try {
-        // This calls filter.getBigtableFilter(). With the Phase 3 fix applied (BinaryRegexComparator),
-        // this should now correctly generate the filter without reflection errors.
+
+        // Standard HBase API attachment. Relies on KeyRegexpFilter returning a
+        // correctly charset-configured RegexStringComparator.
         hbase_scan.setFilter(filter.getBigtableFilter());
 
         // ---[ PHASE 1: Whitebox Logging - Outputs (Filters) ]---

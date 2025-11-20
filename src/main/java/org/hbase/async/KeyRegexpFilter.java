@@ -28,6 +28,7 @@ package org.hbase.async;
 
 import org.apache.hadoop.hbase.filter.ByteArrayComparable;
 import org.apache.hadoop.hbase.filter.CompareFilter;
+import org.apache.hadoop.hbase.CompareOperator;
 import org.apache.hadoop.hbase.filter.Filter;
 import org.apache.hadoop.hbase.filter.RegexStringComparator;
 import org.apache.hadoop.hbase.filter.RowFilter;
@@ -147,41 +148,31 @@ public final class KeyRegexpFilter extends ScanFilter {
   
   @Override
   Filter getBigtableFilter() {
-    /*
-     * PHASE 3 FIX: The previous implementation used RegexStringComparator and a fragile
-     * reflection hack (shown below, commented out) to inject raw bytes, bypassing charset issues.
-     *
-     * We replace this with BinaryRegexComparator, which operates directly on byte arrays.
-     * This is stable and correct for OpenTSDB's raw byte key structure.
-     */
-
-    // Original implementation using reflection:
-    /*
-    RegexStringComparator comparator = new RegexStringComparator(regexp_string);
-    comparator.setCharset(charset_object);
-    try {
-      // WARNING: This is some ugly ass code. It WILL break at some point. 
-      // ...
-      final Field field = ByteArrayComparable.class.getDeclaredField("value");
-      field.setAccessible(true);
-      field.set(comparator, regexp_string.getBytes(HBaseClient.ASCII));
-      field.setAccessible(false);
-      return new RowFilter(CompareFilter.CompareOp.EQUAL, comparator);
-    } catch (NoSuchFieldException e) {
-      throw new RuntimeException("ByteArrayComparator must have changed, "
-          + "can't find the field", e);
-    } catch (IllegalAccessException e) {
-       throw new RuntimeException("Access denied when hacking the "
-          + "regex comparator field", e);
+    // SANITIZER: Convert raw binary pattern to RE2 Hex-Escaped ASCII string.
+    // This survives the Bigtable Client 2.x UTF-8 encoding enforcement.
+    StringBuilder sanitizer = new StringBuilder(this.regexp.length * 2);
+    
+    for (byte b : this.regexp) {
+        int unsigned = b & 0xFF;
+        // Pass printable ASCII through directly for readability/performance
+        // (ASCII 32-126, except backslash which needs escaping)
+        if (unsigned >= 32 && unsigned < 127 && unsigned != '\\') {
+            sanitizer.append((char) unsigned);
+        } else {
+            // Escape everything else (High-bit, Control chars, Backslashes)
+            // Format: \xHH
+            sanitizer.append(String.format("\\x%02x", unsigned));
+        }
     }
-    */
 
-    // Fallback implementation:
-    // Use RegexStringComparator with ISO-8859-1 (Latin-1) encoding. 
-    // This maps bytes 0-255 to chars 0-255 1:1, allowing "binary" regex matching.
-    RegexStringComparator comparator = new RegexStringComparator(new String(this.regexp, CharsetUtil.ISO_8859_1));
-    comparator.setCharset(CharsetUtil.ISO_8859_1); // Ensure server side uses same charset
-    return new RowFilter(CompareFilter.CompareOp.EQUAL, comparator);
+    // Create the comparator using the sanitized, transport-safe string
+    RegexStringComparator comparator = new RegexStringComparator(sanitizer.toString());
+    
+    // Charset is technically irrelevant now since we are pure 7-bit ASCII,
+    // but UTF-8 is the safe default for v2.
+    comparator.setCharset(CharsetUtil.UTF_8); 
+    
+    return new RowFilter(CompareOperator.EQUAL, comparator);
   }
 
 }
