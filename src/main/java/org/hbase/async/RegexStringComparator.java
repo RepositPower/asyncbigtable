@@ -106,6 +106,10 @@ public final class RegexStringComparator extends FilterComparator {
 
   @Override
   ByteArrayComparable getBigtableFilter() {
-    return new org.apache.hadoop.hbase.filter.RegexStringComparator(expr);
+    org.apache.hadoop.hbase.filter.RegexStringComparator comp = 
+        new org.apache.hadoop.hbase.filter.RegexStringComparator(expr);
+    // Force ISO-8859-1 to prevent UTF-8 corruption of binary keys
+    comp.setCharset(CharsetUtil.ISO_8859_1);
+    return comp;
   }
 }

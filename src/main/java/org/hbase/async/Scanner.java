@@ -33,9 +33,9 @@ import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.NavigableMap;
 
+import com.google.cloud.bigtable.hbase.BigtableExtendedScan;
 import org.apache.hadoop.hbase.client.Result;
 import org.apache.hadoop.hbase.client.ResultScanner;
-import org.apache.hadoop.hbase.client.Scan;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -80,9 +80,6 @@ import com.stumbleupon.async.Deferred;
  */
 public final class Scanner {
   private static final Logger LOG = LoggerFactory.getLogger(Scanner.class);
-
-  /** HBase API scan instance */
-  private final Scan hbase_scan;
 
   /**
    * HBase API ResultScanner. After the scan is submitted is must not be null.
@@ -187,8 +184,6 @@ public final class Scanner {
     KeyValue.checkTable(table);
     this.client = client;
     this.table = table;
-
-    hbase_scan = new Scan();
   }
 
   /**
@@ -210,8 +205,6 @@ public final class Scanner {
     KeyValue.checkKey(start_key);
     checkScanningNotStarted();
     this.start_key = start_key;
-
-    hbase_scan.setStartRow(start_key);
   }
 
   /**
@@ -235,8 +228,6 @@ public final class Scanner {
     KeyValue.checkKey(stop_key);
     checkScanningNotStarted();
     this.stop_key = stop_key;
-
-    hbase_scan.setStopRow(stop_key);
   }
 
   /**
@@ -258,8 +249,6 @@ public final class Scanner {
     KeyValue.checkFamily(family);
     checkScanningNotStarted();
     families = new byte[][] { family };
-
-    hbase_scan.addFamily(family);
   }
 
   /** Specifies a particular column family to scan.  */
@@ -291,15 +280,6 @@ public final class Scanner {
     }
     this.families = families;
     this.qualifiers = qualifiers;
-
-    for (int i = 0; i < families.length; i++) {
-      KeyValue.checkFamily(families[i]);
-      if (qualifiers != null && qualifiers[i] != null) {
-          for (byte[] qualifier : qualifiers[i]) {
-            hbase_scan.addColumn(families[i], qualifier);
-          }
-      }
-    }
   }
 
   /**
@@ -312,8 +292,6 @@ public final class Scanner {
       this.families[i] = families[i].getBytes();
       KeyValue.checkFamily(this.families[i]);
       qualifiers[i] = null;
-
-      hbase_scan.addFamily(this.families[i]);
     }
   }
 
@@ -330,9 +308,6 @@ public final class Scanner {
     KeyValue.checkQualifier(qualifier);
     checkScanningNotStarted();
     this.qualifiers = new byte[][][] { { qualifier } };
-
-    if (families.length > 0)
-      hbase_scan.addColumn(families[0], qualifier);
   }
 
   /** Specifies a particular column qualifier to scan.  */
@@ -379,7 +354,6 @@ public final class Scanner {
    */
   public void clearFilter() {
     filter = null;
-    hbase_scan.setFilter(null);
   }
 
   /**
@@ -427,7 +401,6 @@ public final class Scanner {
   public void setServerBlockCache(final boolean populate_blockcache) {
     checkScanningNotStarted();
     this.populate_blockcache = populate_blockcache;
-    hbase_scan.setCacheBlocks(populate_blockcache);
   }
 
   /**
@@ -493,7 +466,6 @@ public final class Scanner {
     }
     checkScanningNotStarted();
     this.max_num_kvs = max_num_kvs;
-    hbase_scan.setBatch(max_num_kvs);
   }
 
   /**
@@ -521,8 +493,6 @@ public final class Scanner {
     }
     checkScanningNotStarted();
     this.versions = versions;
-    
-    hbase_scan.setMaxVersions(versions);
   }
 
   /**
@@ -552,8 +522,6 @@ public final class Scanner {
     }
     checkScanningNotStarted();
     this.max_num_bytes = max_num_bytes;
-
-    hbase_scan.setMaxResultSize(max_num_bytes);
   }
 
   /**
@@ -585,12 +553,6 @@ public final class Scanner {
     }
     checkScanningNotStarted();
     min_timestamp = timestamp;
-
-    try {
-      hbase_scan.setTimeRange(getMinTimestamp(), getMaxTimestamp());
-    } catch (IOException e) {
-      throw new IllegalArgumentException("Invalid timestamp: " + timestamp, e);
-    }
   }
 
   /**
@@ -622,12 +584,6 @@ public final class Scanner {
     }
     checkScanningNotStarted();
     max_timestamp = timestamp;
-
-    try {
-      hbase_scan.setTimeRange(getMinTimestamp(), getMaxTimestamp());
-    } catch (IOException e) {
-      throw new IllegalArgumentException("Invalid timestamp: " + timestamp, e);
-    }
   }
 
   /**
@@ -664,37 +620,49 @@ public final class Scanner {
     // We now have the guarantee that max_timestamp >= 0, no need to check it.
     this.min_timestamp = min_timestamp;
     this.max_timestamp = max_timestamp;
-
-    try {
-      hbase_scan.setTimeRange(getMinTimestamp(), getMaxTimestamp());
-    } catch (IOException e) {
-      throw new IllegalArgumentException("Invalid time range", e);
-    }
   }
   
-  /** @return the HTable scan object */
-  Scan getHbaseScan() {
-    // setup the filters
-    if (filter == null) {
-      return hbase_scan;
+  BigtableExtendedScan getHbaseScan() {
+    // Instantiate a NEW object to guarantee a clean state
+    BigtableExtendedScan scan = new BigtableExtendedScan();
+
+    // Apply Ranges (BigtableExtendedScan treats empty byte[] as unbounded)
+    scan.addRange(this.start_key, this.stop_key);
+
+    // Apply Configuration from local Scanner fields
+    try {
+        scan.setTimeRange(this.min_timestamp, this.max_timestamp);
+    } catch (IOException e) {
+        // This technically shouldn't happen as setters validate, 
+        // but we must handle the checked exception.
+        throw new RuntimeException("Invalid time range configuration", e);
     }
-    
-    // TODO - right now we ONLY push the regex filter to Bigtable. The fuzzy
-    // filter isn't setup properly yet and we're not using column filters at this
-    // time.
-//    if (filter instanceof FilterList) {
-//      for (final ScanFilter sf : ((FilterList)filter).getFilters()) {
-//        if (sf instanceof KeyRegexpFilter) {
-//          hbase_scan.setFilter(((KeyRegexpFilter)sf).getRegexFilterForBigtable());
-//          return hbase_scan;
-//        }
-//      }
-//    } else if (filter instanceof KeyRegexpFilter) {
-//      hbase_scan.setFilter(((KeyRegexpFilter)filter).getRegexFilterForBigtable());
-//      return hbase_scan;
-//    }
-    hbase_scan.setFilter(filter.getBigtableFilter());
-    return hbase_scan;
+
+    scan.readVersions(this.versions);
+    scan.setBatch(this.max_num_kvs);
+    scan.setMaxResultSize(this.max_num_bytes);
+    scan.setCacheBlocks(this.populate_blockcache);
+
+    // Apply Families and Qualifiers
+    if (this.families != null) {
+        for (int i = 0; i < this.families.length; i++) {
+            byte[] family = this.families[i];
+            if (this.qualifiers != null && i < this.qualifiers.length && this.qualifiers[i] != null) {
+                for (byte[] qualifier : this.qualifiers[i]) {
+                    scan.addColumn(family, qualifier);
+                }
+            } else {
+                scan.addFamily(family);
+            }
+        }
+    }
+
+    // Apply Filter - This invokes your new KeyRegexpFilter logic
+    if (this.filter != null) {
+        scan.setFilter(this.filter.getBigtableFilter());
+    }
+
+    return scan;
   }
 
   /** @return the scanner results to work with */

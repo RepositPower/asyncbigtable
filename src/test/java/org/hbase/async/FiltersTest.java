@@ -67,7 +67,7 @@ public class FiltersTest {
   }
 
   // ----------------------------------------------------------------------
-  // RE2/Bigtable Sanitization Tests (Verifying CURRENT Passthrough Behavior)
+  // RE2/Bigtable Sanitization Tests (Verifying NEW Sanitized Behavior)
   // ----------------------------------------------------------------------
 
   @Test
@@ -89,7 +89,7 @@ public class FiltersTest {
       // 2. The OpenTSDB "Quoting" Conflict Scenario
       // Input: \Q<NullByte><StartOfHeader>\E
       // Bytes: [92, 81, 0, 1, 92, 69]
-      // CURRENT BEHAVIOR: No stripping, raw bytes passed through.
+      // NEW BEHAVIOR: Strip quotes, hex escape binaries.
       
       byte[] quotedBinary = new byte[] { 
           92, 81,         // \Q
@@ -101,9 +101,8 @@ public class FiltersTest {
       RowFilter rowFilter = (RowFilter) keyRegex.getBigtableFilter();
       String pattern = extractRegexPattern(rowFilter);
 
-      // Expect: \Q\x00\x01\E (The raw string representation of the bytes)
-      String expected = new String(quotedBinary, StandardCharsets.ISO_8859_1);
-      Assert.assertEquals(expected, pattern);
+      // Expect: \x00\x01
+      Assert.assertEquals("\\x00\\x01", pattern);
   }
 
   @Test
@@ -111,7 +110,7 @@ public class FiltersTest {
       // 3. Mixed Structural and Binary
       // Input: ^metric\Q<0x00><0xFF>\E$
       // This simulates a real UID query: Start Anchor + Metric Name + Binary ID + End Anchor
-      // CURRENT BEHAVIOR: No stripping, raw bytes passed through.
+      // NEW BEHAVIOR: Strip quotes, hex escape binaries.
       
       byte[] mixed = new byte[14];
       int p = 0;
@@ -132,9 +131,8 @@ public class FiltersTest {
       RowFilter rowFilter = (RowFilter) keyRegex.getBigtableFilter();
       String pattern = extractRegexPattern(rowFilter);
 
-      // Expect: Raw input string
-      String expected = new String(mixed, StandardCharsets.ISO_8859_1);
-      Assert.assertEquals(expected, pattern);
+      // Expect: ^metric\x00\xff$
+      Assert.assertEquals("^metric\\x00\\xff$", pattern);
   }
 
   @Test
@@ -143,7 +141,7 @@ public class FiltersTest {
       // Note: The current logic is simple state-stripping. 
       // If OpenTSDB sends \Q.\E, we want \. (literal dot), NOT \x2e.
       // RE2 interprets \x2e as a regex wildcard "." (match any), but \. as a literal dot. 
-      // CURRENT BEHAVIOR: No stripping, raw bytes passed through.
+      // NEW BEHAVIOR: Metacharacters inside quotes get Backslash Escape.
       
       byte[] input = new byte[] {
           92, 81, // \Q
@@ -155,9 +153,8 @@ public class FiltersTest {
       RowFilter rowFilter = (RowFilter) keyRegex.getBigtableFilter();
       String pattern = extractRegexPattern(rowFilter);
 
-      // Expect: Raw input string
-      String expected = new String(input, StandardCharsets.ISO_8859_1);
-      Assert.assertEquals(expected, pattern);
+      // Expect: \. (Literal Dot)
+      Assert.assertEquals("\\.", pattern);
   }
 
   // ----------------------------------------------------------------------

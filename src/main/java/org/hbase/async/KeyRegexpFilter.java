@@ -147,29 +147,73 @@ public final class KeyRegexpFilter extends ScanFilter {
   
   @Override
   Filter getBigtableFilter() {
-    RegexStringComparator comparator = new RegexStringComparator(regexp_string);
-    comparator.setCharset(charset_object);
-    try {
-      // WARNING: This is some ugly ass code. It WILL break at some point. 
-      // Bigtable uses RE2 and runs in raw byte mode. TSDB writes regex with 
-      // byte values but when passing it through the HTable APIs it's converted
-      // to UTF and serializes differently than the old AsyncHBase client. The
-      // native BigTable client will pass the regex along properly BUT we need
-      // to bypass the RegexStringComparator methods and inject our ASCII regex
-      // directly into the underlying comparator object. Hopefully this is 
-      // temporary (famous last words) until we get to a native Bigtable wrapper.
-      final Field field = ByteArrayComparable.class.getDeclaredField("value");
-      field.setAccessible(true);
-      field.set(comparator, regexp_string.getBytes(HBaseClient.ASCII));
-      field.setAccessible(false);
-      return new RowFilter(CompareFilter.CompareOp.EQUAL, comparator);
-    } catch (NoSuchFieldException e) {
-      throw new RuntimeException("ByteArrayComparator must have changed, "
-          + "can't find the field", e);
-    } catch (IllegalAccessException e) {
-       throw new RuntimeException("Access denied when hacking the "
-          + "regex comparator field", e);
+    // SANITIZER V4: "Strip, Escape Meta, and ASCII-Safe"
+    // 1. Strip \Q and \E.
+    // 2. Inside quotes: Escape metacharacters (e.g. '.') with backslash.
+    // 3. Inside quotes: Hex-escape non-printables.
+    // 4. Outside quotes: Pass structure through.
+    
+    StringBuilder sanitizer = new StringBuilder(this.regexp.length * 2);
+    boolean inQuote = false;
+
+    for (int i = 0; i < this.regexp.length; i++) {
+        byte b = this.regexp[i];
+        int unsigned = b & 0xFF;
+
+        // CHECK FOR \Q (Start Quote) -> byte 92 followed by 81
+        if (unsigned == 92 && i + 1 < this.regexp.length && (this.regexp[i+1] & 0xFF) == 81) {
+            inQuote = true;
+            i++; // Skip the 'Q'
+            continue; // Skip the '\'
+        }
+
+        // CHECK FOR \E (End Quote) -> byte 92 followed by 69
+        if (unsigned == 92 && i + 1 < this.regexp.length && (this.regexp[i+1] & 0xFF) == 69) {
+            inQuote = false;
+            i++; // Skip the 'E'
+            continue; // Skip the '\'
+        }
+
+        if (inQuote) {
+            // Inside "Literal" block.
+            // CRITICAL FIX: If we Hex-Escape a metacharacter (like '.' -> \x2e),
+            // RE2 treats it as the wildcard '.'. We must escape it with '\'.
+            if (isMetaCharacter(unsigned)) {
+                sanitizer.append('\\').append((char) unsigned);
+            } else {
+                // For non-meta chars, use Hex Escape to be safe against UTF-8 clients
+                sanitizer.append(String.format("\\x%02x", unsigned));
+            }
+        } else {
+            // Structural Regex (e.g. ^, ., *, {8})
+            // Pass standard printable ASCII through as-is to preserve regex logic.
+            if (unsigned >= 32 && unsigned < 127) {
+                sanitizer.append((char) unsigned);
+            } else {
+                sanitizer.append(String.format("\\x%02x", unsigned));
+            }
+        }
     }
+
+    RegexStringComparator comparator = new RegexStringComparator(sanitizer.toString());
+    
+    // CRITICAL FIX 2: Use ISO-8859-1.
+    // This tells Bigtable/HBase to treat the Row Key bytes as raw 1:1 characters
+    // rather than trying to decode them as UTF-8 (which fails on binary IDs).
+    comparator.setCharset(CharsetUtil.ISO_8859_1);
+    
+    return new RowFilter(CompareFilter.CompareOp.EQUAL, comparator);
+  }
+
+  /**
+   * Checks if a byte corresponds to a Regex Metacharacter that requires escaping
+   * when found inside a Literal (\Q...\E) block.
+   */
+  private boolean isMetaCharacter(int b) {
+      // Metacharacters: \ * + ? | { [ ( ) ^ $ . #
+      return b == 92 || b == 42 || b == 43 || b == 63 || b == 124 || 
+             b == 123 || b == 91 || b == 40 || b == 41 || b == 94 || 
+             b == 36 || b == 46 || b == 35;
   }
 
 }
