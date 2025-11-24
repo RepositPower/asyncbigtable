@@ -26,6 +26,8 @@
  */
 package org.hbase.async;
 
+import java.nio.charset.StandardCharsets;
+
 /**
  * A leftover from early AsyncHBase days. This class should not be used and all
  * methods throw unsupported operation exceptions.
@@ -53,7 +55,7 @@ public final class RowLockRequest extends HBaseRpc
    * @throws UnsupportedOperationException all the time
    */
   public RowLockRequest(final String table, final String key) {
-    this(table.getBytes(), key.getBytes());
+    this(table.getBytes(StandardCharsets.UTF_8), key.getBytes(StandardCharsets.UTF_8));
   }
 
   @Override

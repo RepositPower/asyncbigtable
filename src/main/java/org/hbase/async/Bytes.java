@@ -27,7 +27,7 @@
 package org.hbase.async;
 
 
-import org.apache.hbase.thirdparty.io.netty.util.CharsetUtil;
+import java.nio.charset.StandardCharsets;
 
 import java.util.*;
 
@@ -288,12 +288,12 @@ public final class Bytes {
 
   /** Transforms a string into an UTF-8 encoded byte array.  */
   public static byte[] UTF8(final String s) {
-    return s.getBytes(CharsetUtil.UTF_8);
+    return s.getBytes(StandardCharsets.UTF_8);
   }
 
   /** Transforms a string into an ISO-8859-1 encoded byte array.  */
   public static byte[] ISO88591(final String s) {
-    return s.getBytes(CharsetUtil.ISO_8859_1);
+    return s.getBytes(StandardCharsets.ISO_8859_1);
   }
 
   // ---------------------------- //
@@ -401,7 +401,7 @@ public final class Bytes {
     for (/**/; i > 1; i--) {
       buf[i] = '0';
     }
-    return new String(buf);
+    return new String(buf, StandardCharsets.US_ASCII);
   }
 
   // ---------------------- //

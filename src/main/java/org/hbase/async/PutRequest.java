@@ -26,6 +26,8 @@
  */
 package org.hbase.async;
 
+import java.nio.charset.StandardCharsets;
+
 /**
  * Puts some data into BigTable.
  *
@@ -262,8 +264,8 @@ public final class PutRequest extends BatchableRpc
                     final String family,
                     final String qualifier,
                     final String value) {
-    this(table.getBytes(), key.getBytes(), family.getBytes(),
-         qualifier.getBytes(), value.getBytes(),
+    this(table.getBytes(StandardCharsets.UTF_8), key.getBytes(StandardCharsets.UTF_8), family.getBytes(StandardCharsets.UTF_8),
+         qualifier.getBytes(StandardCharsets.UTF_8), value.getBytes(StandardCharsets.UTF_8),
          KeyValue.TIMESTAMP_NOW, RowLock.NO_LOCK);
   }
 
@@ -289,8 +291,8 @@ public final class PutRequest extends BatchableRpc
                     final String qualifier,
                     final String value,
                     final RowLock lock) {
-    this(table.getBytes(), key.getBytes(), family.getBytes(),
-         qualifier.getBytes(), value.getBytes(),
+    this(table.getBytes(StandardCharsets.UTF_8), key.getBytes(StandardCharsets.UTF_8), family.getBytes(StandardCharsets.UTF_8),
+         qualifier.getBytes(StandardCharsets.UTF_8), value.getBytes(StandardCharsets.UTF_8),
          KeyValue.TIMESTAMP_NOW, RowLock.NO_LOCK);
   }
 

@@ -30,6 +30,7 @@ import static java.util.concurrent.TimeUnit.MILLISECONDS;
 
 import java.io.IOException;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Iterator;
@@ -605,7 +606,7 @@ public final class HBaseClient {
    */
   public Deferred<Object> ensureTableFamilyExists(final String table,
                                                   final String family) {
-    return ensureTableFamilyExists(table.getBytes(), family.getBytes());
+    return ensureTableFamilyExists(table.getBytes(StandardCharsets.UTF_8), family.getBytes(StandardCharsets.UTF_8));
   }
 
   /**
@@ -657,7 +658,7 @@ public final class HBaseClient {
    * @throws TableNotFoundException (deferred) if the table doesn't exist.
    */
   public Deferred<Object> ensureTableExists(final String table) {
-    return ensureTableFamilyExists(table.getBytes(), EMPTY_ARRAY);
+    return ensureTableFamilyExists(table.getBytes(StandardCharsets.UTF_8), EMPTY_ARRAY);
   }
 
   /**
@@ -929,7 +930,7 @@ public final class HBaseClient {
    * @return A new scanner for this table.
    */
   public Scanner newScanner(final String table) {
-    return new Scanner(this, table.getBytes());
+    return new Scanner(this, table.getBytes(StandardCharsets.UTF_8));
   }
 
   /**
@@ -1269,7 +1270,7 @@ public final class HBaseClient {
    */
   public Deferred<Boolean> compareAndSet(final PutRequest edit,
                                          final String expected) {
-    return compareAndSet(edit, expected.getBytes());
+    return compareAndSet(edit, expected.getBytes(StandardCharsets.UTF_8));
   }
 
   /**
@@ -1378,7 +1379,7 @@ public final class HBaseClient {
    * @return An empty list
    */
   public Deferred<List<RegionLocation>> locateRegions(final String table) {
-    return locateRegions(table.getBytes());
+    return locateRegions(table.getBytes(StandardCharsets.UTF_8));
   }
   
   /**

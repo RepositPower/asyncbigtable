@@ -26,8 +26,6 @@
  */
 package org.hbase.async;
 
-import java.lang.reflect.Field;
-
 import org.apache.hadoop.hbase.filter.ByteArrayComparable;
 import org.apache.hadoop.hbase.filter.RegexStringComparator;
 
@@ -80,7 +78,7 @@ public final class BinaryPrefixComparator extends FilterComparator {
       StringBuilder sanitizer = new StringBuilder(value.length * 3 + 10);
       
       // Use DOTALL flag (?s) as in the original implementation.
-      sanitizer.append("(?s)");
+      sanitizer.append("(?s)^");
 
       // Sanitize the prefix (literal match logic).
       for (byte b : value) {

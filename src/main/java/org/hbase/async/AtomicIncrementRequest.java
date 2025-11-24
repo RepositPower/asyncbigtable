@@ -26,6 +26,8 @@
  */
 package org.hbase.async;
 
+import java.nio.charset.StandardCharsets;
+
 /**
  * Atomically increments a value in BigTable.
  *
@@ -101,8 +103,8 @@ public final class AtomicIncrementRequest extends HBaseRpc
                                 final String family,
                                 final String qualifier,
                                 final long amount) {
-    this(table.getBytes(), key.getBytes(), family.getBytes(),
-         qualifier.getBytes(), amount);
+    this(table.getBytes(StandardCharsets.UTF_8), key.getBytes(StandardCharsets.UTF_8), family.getBytes(StandardCharsets.UTF_8),
+         qualifier.getBytes(StandardCharsets.UTF_8), amount);
   }
 
   /**
@@ -119,8 +121,8 @@ public final class AtomicIncrementRequest extends HBaseRpc
                                 final String key,
                                 final String family,
                                 final String qualifier) {
-    this(table.getBytes(), key.getBytes(), family.getBytes(),
-         qualifier.getBytes(), 1);
+    this(table.getBytes(StandardCharsets.UTF_8), key.getBytes(StandardCharsets.UTF_8), family.getBytes(StandardCharsets.UTF_8),
+         qualifier.getBytes(StandardCharsets.UTF_8), 1);
   }
 
   /**

@@ -26,6 +26,8 @@
  */
 package org.hbase.async;
 
+import java.nio.charset.StandardCharsets;
+
 /**
  * Reads something from BigTable.
  *
@@ -71,7 +73,7 @@ public final class GetRequest extends HBaseRpc
    * <strong>This byte array will NOT be copied.</strong>
    */
   public GetRequest(final String table, final byte[] key) {
-    this(table.getBytes(), key);
+    this(table.getBytes(StandardCharsets.UTF_8), key);
   }
 
   /**
@@ -80,7 +82,7 @@ public final class GetRequest extends HBaseRpc
    * @param key The row key to get in that table.
    */
   public GetRequest(final String table, final String key) {
-    this(table.getBytes(), key.getBytes());
+    this(table.getBytes(StandardCharsets.UTF_8), key.getBytes(StandardCharsets.UTF_8));
   }
 
   /**
@@ -201,7 +203,7 @@ public final class GetRequest extends HBaseRpc
 
   /** Specifies a particular column family to get.  */
   public GetRequest family(final String family) {
-    return family(family.getBytes());
+    return family(family.getBytes(StandardCharsets.UTF_8));
   }
 
   /**
@@ -238,7 +240,7 @@ public final class GetRequest extends HBaseRpc
 
   /** Specifies a particular column qualifier to get.  */
   public GetRequest qualifier(final String qualifier) {
-    return qualifier(qualifier.getBytes());
+    return qualifier(qualifier.getBytes(StandardCharsets.UTF_8));
   }
 
   /** Specifies an explicit row lock to use with this request.  */

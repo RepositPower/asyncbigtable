@@ -26,6 +26,8 @@
  */
 package org.hbase.async;
 
+import java.nio.charset.StandardCharsets;
+
 /**
  * Deletes some data into BigTable.
  *
@@ -281,7 +283,7 @@ public final class DeleteRequest extends BatchableRpc
    * @throws IllegalArgumentException if any argument is malformed.
    */
   public DeleteRequest(final String table, final String key) {
-    this(table.getBytes(), key.getBytes(), null, null,
+    this(table.getBytes(StandardCharsets.UTF_8), key.getBytes(StandardCharsets.UTF_8), null, null,
          KeyValue.TIMESTAMP_NOW, RowLock.NO_LOCK);
   }
 
@@ -295,7 +297,7 @@ public final class DeleteRequest extends BatchableRpc
   public DeleteRequest(final String table,
                        final String key,
                        final String family) {
-    this(table.getBytes(), key.getBytes(), family.getBytes(), null,
+    this(table.getBytes(StandardCharsets.UTF_8), key.getBytes(StandardCharsets.UTF_8), family.getBytes(StandardCharsets.UTF_8), null,
          KeyValue.TIMESTAMP_NOW, RowLock.NO_LOCK);
   }
 
@@ -312,8 +314,8 @@ public final class DeleteRequest extends BatchableRpc
                        final String key,
                        final String family,
                        final String qualifier) {
-    this(table.getBytes(), key.getBytes(), family.getBytes(),
-         qualifier == null ? null : new byte[][] { qualifier.getBytes() },
+    this(table.getBytes(StandardCharsets.UTF_8), key.getBytes(StandardCharsets.UTF_8), family.getBytes(StandardCharsets.UTF_8),
+         qualifier == null ? null : new byte[][] { qualifier.getBytes(StandardCharsets.UTF_8) },
          KeyValue.TIMESTAMP_NOW, RowLock.NO_LOCK);
   }
 
@@ -333,8 +335,8 @@ public final class DeleteRequest extends BatchableRpc
                        final String family,
                        final String qualifier,
                        final RowLock lock) {
-    this(table.getBytes(), key.getBytes(), family.getBytes(),
-         qualifier == null ? null : new byte[][] { qualifier.getBytes() },
+    this(table.getBytes(StandardCharsets.UTF_8), key.getBytes(StandardCharsets.UTF_8), family.getBytes(StandardCharsets.UTF_8),
+         qualifier == null ? null : new byte[][] { qualifier.getBytes(StandardCharsets.UTF_8) },
          KeyValue.TIMESTAMP_NOW, RowLock.NO_LOCK);
   }
 

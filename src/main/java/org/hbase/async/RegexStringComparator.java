@@ -69,7 +69,7 @@ public final class RegexStringComparator extends FilterComparator {
    * @param expr The regular expression with which to filter.
    */
   public RegexStringComparator(String expr) {
-    this(expr, Charsets.UTF_8);
+    this(expr, StandardCharsets.UTF_8);
   }
 
   /**
@@ -107,15 +107,66 @@ public final class RegexStringComparator extends FilterComparator {
 
   @Override
   ByteArrayComparable getBigtableFilter() {
-    // FIX: Use the HBase 2.x constructor that accepts both the expression and the charset.
-    // This correctly initializes the underlying HBase object using the charset 
-    // stored in this object, and avoids the need for the missing CharsetUtil.
-    org.apache.hadoop.hbase.filter.RegexStringComparator comp = 
-        new org.apache.hadoop.hbase.filter.RegexStringComparator(expr, charset);
+    // Modified for Bigtable: Implement Strategy A (Sanitization)
+    // Convert the regex string to bytes using the specified charset, then sanitize
+    // it into an ASCII-safe RE2 regex string. This avoids UTF-8 corruption when
+    // passing binary data through the standard HBase API.
+    
+    byte[] raw = expr.getBytes(charset);
+    StringBuilder sanitizer = new StringBuilder(raw.length * 2);
+    boolean inQuote = false;
 
-    // The following line is removed as it caused the error and is unnecessary:
-    // comp.setCharset(CharsetUtil.ISO_8859_1);
+    for (int i = 0; i < raw.length; i++) {
+        int unsigned = raw[i] & 0xFF;
 
-    return comp;
+        // CHECK FOR \Q (Start Quote) -> byte 92 followed by 81
+        if (unsigned == 92 && i + 1 < raw.length && (raw[i+1] & 0xFF) == 81) {
+            inQuote = true;
+            i++; // Skip the 'Q'
+            continue; // Skip the '\'
+        }
+
+        // CHECK FOR \E (End Quote) -> byte 92 followed by 69
+        if (unsigned == 92 && i + 1 < raw.length && (raw[i+1] & 0xFF) == 69) {
+            inQuote = false;
+            i++; // Skip the 'E'
+            continue; // Skip the '\'
+        }
+
+        if (inQuote) {
+            // Inside "Literal" block.
+            if (isMetaCharacter(unsigned)) {
+                // Escape metacharacters (e.g. '.' -> '\.')
+                sanitizer.append('\\').append((char) unsigned);
+            } else if (unsigned >= 32 && unsigned < 127) {
+                // Optimization: Pass printable non-meta ASCII through as-is.
+                sanitizer.append((char) unsigned);
+            } else {
+                // Hex-escape everything else (control chars and high-bit bytes)
+                sanitizer.append(String.format("\\x%02x", unsigned));
+            }
+        } else {
+            // Structural Regex (e.g. ^, ., *)
+            if (unsigned >= 32 && unsigned < 127) {
+                sanitizer.append((char) unsigned);
+            } else {
+                sanitizer.append(String.format("\\x%02x", unsigned));
+            }
+        }
+    }
+
+    // Use the standard constructor with the sanitized string.
+    return new org.apache.hadoop.hbase.filter.RegexStringComparator(sanitizer.toString());
+  }
+
+  /**
+   * Checks if a byte corresponds to a Regex Metacharacter that requires escaping
+   * when found inside a Literal (\Q...\E) block.
+   */
+  private boolean isMetaCharacter(int b) {
+      // Metacharacters: \ * + ? | { [ ( ) ^ $ . #
+      return b == 92 || b == 42 || b == 43 || b == 63 || b == 124 || 
+             b == 123 || b == 91 || b == 40 || b == 41 || b == 94 || 
+             b == 36 || b == 46 || b == 35;
   }
 }

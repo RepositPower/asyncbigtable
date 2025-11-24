@@ -32,10 +32,9 @@ import org.apache.hadoop.hbase.filter.Filter;
 import org.apache.hadoop.hbase.filter.RegexStringComparator;
 import org.apache.hadoop.hbase.filter.RowFilter;
 import org.apache.hadoop.hbase.CompareOperator;
-import org.apache.hbase.thirdparty.io.netty.util.CharsetUtil;
 
-import java.lang.reflect.Field;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 
 /**
@@ -81,7 +80,7 @@ public final class KeyRegexpFilter extends ScanFilter {
    * @param regexp The regular expression with which to filter the row keys.
    */
   public KeyRegexpFilter(final String regexp) {
-    this(regexp, CharsetUtil.ISO_8859_1);
+    this(regexp, StandardCharsets.ISO_8859_1);
   }
 
   /**
@@ -106,7 +105,7 @@ public final class KeyRegexpFilter extends ScanFilter {
    * the row keys.
    */
   public KeyRegexpFilter(final byte[] regexp) {
-    this(regexp, CharsetUtil.ISO_8859_1);
+    this(regexp, StandardCharsets.ISO_8859_1);
   }
 
   /**
@@ -130,8 +129,8 @@ public final class KeyRegexpFilter extends ScanFilter {
   }
 
   public String toString() {
-    return "KeyRegexpFilter(\"" + new String(regexp, CharsetUtil.UTF_8)
-      + "\", " + new String(charset, CharsetUtil.UTF_8) + ')';
+    return "KeyRegexpFilter(\"" + new String(regexp, StandardCharsets.UTF_8)
+      + "\", " + new String(charset, StandardCharsets.UTF_8) + ')';
   }
 
   /** @return the regular expression, a copy of the byte array
@@ -143,7 +142,7 @@ public final class KeyRegexpFilter extends ScanFilter {
   /** @return the character set for this regular expression
    *  @since 1.8 */
   public Charset getCharset() {
-    return Charset.forName(new String(charset));
+    return Charset.forName(new String(charset, StandardCharsets.UTF_8));
   }
 
   @Override

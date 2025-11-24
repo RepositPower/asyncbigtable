@@ -30,6 +30,7 @@ import static org.hbase.async.HBaseClient.EMPTY_ARRAY;
 
 import java.io.IOException;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.NavigableMap;
 
@@ -213,7 +214,7 @@ public final class Scanner {
    * @throws IllegalStateException if scanning already started.
    */
   public void setStartKey(final String start_key) {
-    setStartKey(start_key.getBytes());
+    setStartKey(start_key.getBytes(StandardCharsets.UTF_8));
   }
 
   /**
@@ -236,7 +237,7 @@ public final class Scanner {
    * @throws IllegalStateException if scanning already started.
    */
   public void setStopKey(final String stop_key) {
-    setStopKey(stop_key.getBytes());
+    setStopKey(stop_key.getBytes(StandardCharsets.UTF_8));
   }
 
   /**
@@ -253,7 +254,7 @@ public final class Scanner {
 
   /** Specifies a particular column family to scan.  */
   public void setFamily(final String family) {
-    setFamily(family.getBytes());
+    setFamily(family.getBytes(StandardCharsets.UTF_8));
   }
 
   /**
@@ -289,7 +290,7 @@ public final class Scanner {
     checkScanningNotStarted();
     this.families = new byte[families.length][];
     for (int i = 0; i < families.length; i++) {
-      this.families[i] = families[i].getBytes();
+      this.families[i] = families[i].getBytes(StandardCharsets.UTF_8);
       KeyValue.checkFamily(this.families[i]);
       qualifiers[i] = null;
     }
@@ -312,7 +313,7 @@ public final class Scanner {
 
   /** Specifies a particular column qualifier to scan.  */
   public void setQualifier(final String qualifier) {
-    setQualifier(qualifier.getBytes());
+    setQualifier(qualifier.getBytes(StandardCharsets.UTF_8));
   }
 
   /**
