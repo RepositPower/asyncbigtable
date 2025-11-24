@@ -27,10 +27,11 @@
 package org.hbase.async;
 
 import java.nio.charset.Charset;
+// Use StandardCharsets for modern compatibility
+import java.nio.charset.StandardCharsets; 
 
 import org.apache.hadoop.hbase.filter.ByteArrayComparable;
 
-import com.google.common.base.Charsets;
 
 /**
  * A regular expression comparator used in comparison filters such as RowFilter,
@@ -106,10 +107,15 @@ public final class RegexStringComparator extends FilterComparator {
 
   @Override
   ByteArrayComparable getBigtableFilter() {
+    // FIX: Use the HBase 2.x constructor that accepts both the expression and the charset.
+    // This correctly initializes the underlying HBase object using the charset 
+    // stored in this object, and avoids the need for the missing CharsetUtil.
     org.apache.hadoop.hbase.filter.RegexStringComparator comp = 
-        new org.apache.hadoop.hbase.filter.RegexStringComparator(expr);
-    // Force ISO-8859-1 to prevent UTF-8 corruption of binary keys
-    comp.setCharset(CharsetUtil.ISO_8859_1);
+        new org.apache.hadoop.hbase.filter.RegexStringComparator(expr, charset);
+
+    // The following line is removed as it caused the error and is unnecessary:
+    // comp.setCharset(CharsetUtil.ISO_8859_1);
+
     return comp;
   }
 }

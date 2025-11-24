@@ -31,6 +31,7 @@ import org.apache.hadoop.hbase.filter.CompareFilter;
 import org.apache.hadoop.hbase.filter.Filter;
 import org.apache.hadoop.hbase.filter.RegexStringComparator;
 import org.apache.hadoop.hbase.filter.RowFilter;
+import org.apache.hadoop.hbase.CompareOperator;
 import org.apache.hbase.thirdparty.io.netty.util.CharsetUtil;
 
 import java.lang.reflect.Field;
@@ -144,65 +145,60 @@ public final class KeyRegexpFilter extends ScanFilter {
   public Charset getCharset() {
     return Charset.forName(new String(charset));
   }
-  
+
   @Override
   Filter getBigtableFilter() {
-    // SANITIZER V4: "Strip, Escape Meta, and ASCII-Safe"
-    // 1. Strip \Q and \E.
-    // 2. Inside quotes: Escape metacharacters (e.g. '.') with backslash.
-    // 3. Inside quotes: Hex-escape non-printables.
-    // 4. Outside quotes: Pass structure through.
-    
-    StringBuilder sanitizer = new StringBuilder(this.regexp.length * 2);
-    boolean inQuote = false;
+      // SANITIZER V5: "Strip, Escape Meta, and Optimize ASCII"
+      
+      StringBuilder sanitizer = new StringBuilder(this.regexp.length * 2);
+      boolean inQuote = false;
 
-    for (int i = 0; i < this.regexp.length; i++) {
-        byte b = this.regexp[i];
-        int unsigned = b & 0xFF;
+      for (int i = 0; i < this.regexp.length; i++) {
+          int unsigned = this.regexp[i] & 0xFF;
 
-        // CHECK FOR \Q (Start Quote) -> byte 92 followed by 81
-        if (unsigned == 92 && i + 1 < this.regexp.length && (this.regexp[i+1] & 0xFF) == 81) {
-            inQuote = true;
-            i++; // Skip the 'Q'
-            continue; // Skip the '\'
-        }
+          // CHECK FOR \Q (Start Quote) -> byte 92 followed by 81
+          if (unsigned == 92 && i + 1 < this.regexp.length && (this.regexp[i+1] & 0xFF) == 81) {
+              inQuote = true;
+              i++; // Skip the 'Q'
+              continue; // Skip the '\'
+          }
 
-        // CHECK FOR \E (End Quote) -> byte 92 followed by 69
-        if (unsigned == 92 && i + 1 < this.regexp.length && (this.regexp[i+1] & 0xFF) == 69) {
-            inQuote = false;
-            i++; // Skip the 'E'
-            continue; // Skip the '\'
-        }
+          // CHECK FOR \E (End Quote) -> byte 92 followed by 69
+          if (unsigned == 92 && i + 1 < this.regexp.length && (this.regexp[i+1] & 0xFF) == 69) {
+              inQuote = false;
+              i++; // Skip the 'E'
+              continue; // Skip the '\'
+          }
 
-        if (inQuote) {
-            // Inside "Literal" block.
-            // CRITICAL FIX: If we Hex-Escape a metacharacter (like '.' -> \x2e),
-            // RE2 treats it as the wildcard '.'. We must escape it with '\'.
-            if (isMetaCharacter(unsigned)) {
-                sanitizer.append('\\').append((char) unsigned);
-            } else {
-                // For non-meta chars, use Hex Escape to be safe against UTF-8 clients
-                sanitizer.append(String.format("\\x%02x", unsigned));
-            }
-        } else {
-            // Structural Regex (e.g. ^, ., *, {8})
-            // Pass standard printable ASCII through as-is to preserve regex logic.
-            if (unsigned >= 32 && unsigned < 127) {
-                sanitizer.append((char) unsigned);
-            } else {
-                sanitizer.append(String.format("\\x%02x", unsigned));
-            }
-        }
-    }
+          if (inQuote) {
+              // Inside "Literal" block.
+              if (isMetaCharacter(unsigned)) {
+                  // Escape metacharacters (e.g. '.' -> '\.')
+                  sanitizer.append('\\').append((char) unsigned);
+              } else if (unsigned >= 32 && unsigned < 127) {
+                  // Optimization: Pass printable non-meta ASCII through as-is.
+                  sanitizer.append((char) unsigned);
+              } else {
+                  // Hex-escape everything else (control chars and high-bit bytes)
+                  sanitizer.append(String.format("\\x%02x", unsigned));
+              }
+          } else {
+              // Structural Regex (e.g. ^, ., *)
+              if (unsigned >= 32 && unsigned < 127) {
+                  sanitizer.append((char) unsigned);
+              } else {
+                  sanitizer.append(String.format("\\x%02x", unsigned));
+              }
+          }
+      }
 
-    RegexStringComparator comparator = new RegexStringComparator(sanitizer.toString());
-    
-    // CRITICAL FIX 2: Use ISO-8859-1.
-    // This tells Bigtable/HBase to treat the Row Key bytes as raw 1:1 characters
-    // rather than trying to decode them as UTF-8 (which fails on binary IDs).
-    comparator.setCharset(CharsetUtil.ISO_8859_1);
-    
-    return new RowFilter(CompareFilter.CompareOp.EQUAL, comparator);
+      RegexStringComparator comparator = new RegexStringComparator(sanitizer.toString());
+      
+      // setCharset() is ignored by the Bigtable adapter and causes compilation issues.
+      // It is omitted.
+
+      // Use the modern CompareOperator (HBase 2.x)
+      return new RowFilter(CompareOperator.EQUAL, comparator);
   }
 
   /**

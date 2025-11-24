@@ -64,38 +64,44 @@ public final class BinaryPrefixComparator extends FilterComparator {
         Bytes.pretty(value));
   }
 
+// Helper method (can be shared or duplicated from KeyRegexpFilter)
+  private boolean isMetaCharacter(int b) {
+      // Metacharacters: \ * + ? | { [ ( ) ^ $ . #
+      return b == 92 || b == 42 || b == 43 || b == 63 || b == 124 || 
+             b == 123 || b == 91 || b == 40 || b == 41 || b == 94 || 
+             b == 36 || b == 46 || b == 35;
+  }
+
+  @Override
   public ByteArrayComparable getBigtableFilter() {
-    // NOTE: Bigtable doesn't support the BinaryPrefixComparator (grrrr).
-    // Se https://cloud.google.com/bigtable/docs/hbase-differences#filters.
-    // So we have to convert it to a regex filter.
-    StringBuilder buf = new StringBuilder()
-        .append("(?s)\\Q");
-    
-    for (int i = 0; i < value.length; i++) {
-      buf.append((char) (value[i] & 0xFF));
-    }
-    buf.append("\\E.*");
-    try {
-      // WARNING: This is some ugly ass code. It WILL break at some point. 
-      // Bigtable uses RE2 and runs in raw byte mode. TSDB writes regex with 
-      // byte values but when passing it through the HTable APIs it's converted
-      // to UTF and serializes differently than the old AsyncHBase client. The
-      // native BigTable client will pass the regex along properly BUT we need
-      // to bypass the RegexStringComparator methods and inject our ASCII regex
-      // directly into the underlying comparator object. Hopefully this is 
-      // temporary (famous last words) until we get to a native Bigtable wrapper.
-      RegexStringComparator comparator = new RegexStringComparator(buf.toString());
-      final Field field = ByteArrayComparable.class.getDeclaredField("value");
-      field.setAccessible(true);
-      field.set(comparator, buf.toString().getBytes(HBaseClient.ASCII));
-      field.setAccessible(false);
+      // Convert the binary prefix into an ASCII-safe RE2 regex prefix match.
+      // Format: (?s)<sanitized_prefix>.*
+
+      StringBuilder sanitizer = new StringBuilder(value.length * 3 + 10);
+      
+      // Use DOTALL flag (?s) as in the original implementation.
+      sanitizer.append("(?s)");
+
+      // Sanitize the prefix (literal match logic).
+      for (byte b : value) {
+          int unsigned = b & 0xFF;
+
+          if (isMetaCharacter(unsigned)) {
+              sanitizer.append('\\').append((char) unsigned);
+          } else if (unsigned >= 32 && unsigned < 127) {
+              // Pass printable non-meta ASCII through.
+              sanitizer.append((char) unsigned);
+          } else {
+              // Hex escape others for binary safety.
+              sanitizer.append(String.format("\\x%02x", unsigned));
+          }
+      }
+      
+      // Append wildcard to match the rest of the key
+      sanitizer.append(".*");
+
+      // Create the comparator. No reflection or setCharset needed.
+      RegexStringComparator comparator = new RegexStringComparator(sanitizer.toString());
       return comparator;
-    } catch (NoSuchFieldException e) {
-      throw new RuntimeException("ByteArrayComparator must have changed, "
-          + "can't find the field", e);
-    } catch (IllegalAccessException e) {
-       throw new RuntimeException("Access denied when hacking the "
-          + "regex comparator field", e);
-    }
   }
 }
